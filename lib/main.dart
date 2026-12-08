@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:raza_brothers/Screens/Options.dart';
-import 'package:raza_brothers/Services/GsheetApi.dart';
+import 'package:shop/Screens/Options.dart';
+import 'package:shop/Services/GsheetApi.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,7 +16,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Raza Brother',
+      title: 'Baboo&Co',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),

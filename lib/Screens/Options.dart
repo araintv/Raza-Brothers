@@ -1,12 +1,15 @@
+
 import 'package:flutter/material.dart';
-import 'package:raza_brothers/Screens/CustomerBill.dart';
-import 'package:raza_brothers/Screens/DuePayment.dart';
-import 'package:raza_brothers/Screens/GeneraLedger.dart';
-import 'package:raza_brothers/Screens/TodayCB.dart';
-import 'package:raza_brothers/Screens/khata.dart';
-import 'package:raza_brothers/Services/Methods.dart';
-import 'package:raza_brothers/Widgets/BankBalanceWidget.dart';
-import 'package:raza_brothers/Widgets/Button.dart';
+import 'package:shop/Screens/BankOnlines.dart';
+import 'package:shop/Screens/DuePayment.dart';
+import 'package:shop/Screens/GeneraLedger.dart';
+import 'package:shop/Screens/GudBill.dart';
+import 'package:shop/Screens/RecentRecord.dart';
+import 'package:shop/Screens/TodayCB.dart';
+import 'package:shop/Screens/khata.dart';
+import 'package:shop/Services/Methods.dart';
+import 'package:shop/Widgets/BankBalanceWidget.dart';
+import 'package:shop/Widgets/Button.dart';
 
 class OptionsScreen extends StatefulWidget {
   const OptionsScreen({super.key});
@@ -16,7 +19,12 @@ class OptionsScreen extends StatefulWidget {
 }
 
 class _OptionsScreenState extends State<OptionsScreen> {
-  Map<String, double> accountBalances = Methods().getInitialAccountBalances();
+  final Methods methods = Methods();
+
+  late Map<String, double> accountBalances =
+      methods.getInitialAccountBalances();
+
+  final List<Map<String, dynamic>> options = [];
 
   @override
   void initState() {
@@ -25,103 +33,103 @@ class _OptionsScreenState extends State<OptionsScreen> {
   }
 
   Future<void> fetchBalances() async {
-    final accountKeys = accountBalances.keys.toSet();
-    final newBalances = await Methods().fetchBalances(accountKeys);
+    final balances = await methods.fetchBalances(accountBalances.keys.toSet());
 
-    setState(() {
-      accountBalances = newBalances;
-    });
+    if (!mounted) return;
+
+    setState(() => accountBalances = balances);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              const SizedBox(
-                height: 20,
-              ),
-              AccountBalanceGrid(
-                accountBalances: accountBalances,
-                onRefresh: () {
-                  setState(() {
-                    fetchBalances();
-                  });
-                },
-              ),
-              const SizedBox(
-                height: 30,
-              ),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                Methods().showSlogan(context),
-                const SizedBox(width: 15),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            optionButton(context, 'Today Cash Book', () {
-                              Methods().navigateTo(context, const Todaycb());
-                            }),
-                            const SizedBox(width: 10),
-                            optionButton(context, 'General Ledger', () {
-                              Methods()
-                                  .navigateTo(context, const DailyCashBook());
-                            }),
-                          ],
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            optionButton(context, 'Khata \'Accounts\'', () {
-                              Methods()
-                                  .navigateTo(context, const KhataScreen());
-                            }),
-                            const SizedBox(width: 10),
-                            optionButton(context, 'Due Payment', () {
-                              Methods().navigateTo(
-                                  context, const DuePaymentScreen());
-                            }),
-                          ],
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            optionButton(context, 'Customer Bill', () {
-                              Methods()
-                                  .navigateTo(context, const CustomerBill());
-                            }),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
+  void navigate(Widget screen) {
+    methods.navigateTo(context, screen);
+  }
+
+
+Widget buildButtons(List<(String, Widget)> screens, int columns) {
+  return LayoutBuilder(
+    builder: (context, constraints) {
+      final buttonWidth =
+          (constraints.maxWidth - (columns - 1) * 10) / columns;
+
+      return Wrap(
+        spacing: 5,
+        runSpacing: 5,
+        children: screens.map((item) {
+          return SizedBox(
+            width: buttonWidth,
+            height: 60,
+            child: Button_Widget(
+              context,
+              item.$1,
+              Colors.black,
+              () => navigate(item.$2),
+            ),
+          );
+        }).toList(),
+      );
+    },
+  );
+}
+
+
+@override
+Widget build(BuildContext context) {
+  final screens = <(String, Widget)>[
+    ('Today Cash Book', const Todaycb()),
+    ('General Ledger', const DailyCashBook()),
+    ('Gud Bill', const GudBillScreen()),
+    ('Recent Shipped', const RecentRecordScreen()),
+    ('Khata Accounts', const KhataScreen()),
+    ('Due Payment', const DuePaymentScreen()),
+    ('Bank Onlines', const BankOnlines()),
+  ];
+
+  return Scaffold(
+    backgroundColor: Colors.white,
+    body: SafeArea(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isLandscape = constraints.maxWidth >= 700;
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                if (isLandscape)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        flex: 1,
+                        child: methods.showSlogan(context),
+                      ),
+                      const SizedBox(width: 15),
+                      Expanded(
+                        flex: 2,
+                        child: buildButtons(screens, 2),
+                      ),
+                    ],
+                  )
+                else ...[
+                  methods.showSlogan(context),
+                  const SizedBox(height: 15),
+                  buildButtons(screens, 2),
+                ],
+
+                const SizedBox(height: 20),
+
+                AccountBalanceGrid(
+                  accountBalances: accountBalances,
+                  onRefresh: fetchBalances,
                 ),
-              ]),
-            ],
-          ),
-        ),
+              ],
+            ),
+          );
+        },
       ),
-    );
-  }
+    ),
+  );
+}
 
-  optionButton(BuildContext context, String title, Function onClick) {
-    double width = MediaQuery.of(context).size.width;
-    return Column(
-      children: [
-        SizedBox(
-            height: 70,
-            width: width / 4, //desktop 5 - mobile 2.2
-            child: Button_Widget(context, title, Colors.black, onClick)),
-        const SizedBox(height: 10),
-      ],
-    );
-  }
+
 }

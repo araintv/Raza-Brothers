@@ -185,7 +185,7 @@ class _KhataScreenState extends State<KhataScreen> {
                 ),
                 const SizedBox(width: 10),
                 SizedBox(
-                  width: screenWidth * 0.30,
+                  width: screenWidth * 0.20,
                   height: screenHeight * 0.070,
                   child: Button_Widget(
                     context,
@@ -243,7 +243,7 @@ class _KhataScreenState extends State<KhataScreen> {
                                     child: Text(
                                       formatDate(entry["Date"] ?? "---"),
                                       style: TextStyle(
-                                        fontSize: screenWidth * 0.020,
+                                        fontSize: screenWidth * 0.015,
                                       ),
                                     ),
                                   ),
@@ -271,8 +271,8 @@ class _KhataScreenState extends State<KhataScreen> {
                                           : "---",
                                       style: TextStyle(
                                         fontSize: isCredit
-                                            ? screenWidth * 0.025
-                                            : screenWidth * 0.015,
+                                            ? screenWidth * 0.015
+                                            : screenWidth * 0.010,
                                         color: Colors.green,
                                       ),
                                     ),
@@ -287,8 +287,8 @@ class _KhataScreenState extends State<KhataScreen> {
                                           : "---",
                                       style: TextStyle(
                                         fontSize: isDebit
-                                            ? screenWidth * 0.025
-                                            : screenWidth * 0.015,
+                                            ? screenWidth * 0.015
+                                            : screenWidth * 0.010,
                                         color: Colors.red,
                                       ),
                                     ),
@@ -303,7 +303,7 @@ class _KhataScreenState extends State<KhataScreen> {
                                           : runningBalances[index]
                                                 .toStringAsFixed(0),
                                       style: TextStyle(
-                                        fontSize: screenWidth * 0.025,
+                                        fontSize: screenWidth * 0.020,
                                         fontWeight: FontWeight.w600,
                                         color: Colors.blue,
                                       ),

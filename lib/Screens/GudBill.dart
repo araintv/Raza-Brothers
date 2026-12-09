@@ -16,14 +16,16 @@ class GudBillScreen extends StatefulWidget {
 }
 
 class _GudBillScreenState extends State<GudBillScreen> {
-  List<Map<String, dynamic>> partyList = [];
-  TextEditingController purchasedParty = TextEditingController();
-  TextEditingController driverNumber = TextEditingController();
-  TextEditingController goodBillNumber = TextEditingController();
-  TextEditingController totalKG = TextEditingController();
-  TextEditingController totalRaqam = TextEditingController();
-  TextEditingController truckNumber = TextEditingController();
-  TextEditingController dateController = TextEditingController(
+  final List<Map<String, dynamic>> partyList = [];
+
+  final TextEditingController purchasedParty = TextEditingController();
+  final TextEditingController driverNumber = TextEditingController();
+  final TextEditingController goodBillNumber = TextEditingController();
+  final TextEditingController totalKG = TextEditingController();
+  final TextEditingController totalRaqam = TextEditingController();
+  final TextEditingController truckNumber = TextEditingController();
+
+  final TextEditingController dateController = TextEditingController(
     text: DateFormat('dd-MM-yyyy').format(DateTime.now()),
   );
 
@@ -32,25 +34,43 @@ class _GudBillScreenState extends State<GudBillScreen> {
   List<String> jamaSuggestions = [];
   List<String> naamSuggestions = [];
 
+  TextEditingController _controller() => TextEditingController();
+
+  Map<String, TextEditingController> _newItem() => {
+    'bags': _controller(),
+    'kg': _controller(),
+    'description': _controller(),
+    'rate': _controller(),
+    'total': _controller(),
+  };
+
+  // Fetch Jama and Naam values from Google Sheets.
   Future<void> _fetchAutocompleteData() async {
-    List<List<String>> sheetData =
-        await UserSheetsApi.fetchAllRows(); // Fetch all rows
+    try {
+      final sheetData = await UserSheetsApi.fetchAllRows();
 
-    // Extract unique values for Jama and Naam
-    Set<String> jamaSet = {};
-    Set<String> naamSet = {};
+      final jamaSet = <String>{};
+      final naamSet = <String>{};
 
-    for (var row in sheetData) {
-      if (row.isNotEmpty) {
-        if (row.length > 1) jamaSet.add(row[1]); // Jama column
-        if (row.length > 3) naamSet.add(row[3]); // Naam column
+      for (final row in sheetData) {
+        if (row.length > 1 && row[1].trim().isNotEmpty) {
+          jamaSet.add(row[1].trim());
+        }
+
+        if (row.length > 3 && row[3].trim().isNotEmpty) {
+          naamSet.add(row[3].trim());
+        }
       }
-    }
 
-    setState(() {
-      jamaSuggestions = jamaSet.toList();
-      naamSuggestions = naamSet.toList();
-    });
+      if (!mounted) return;
+
+      setState(() {
+        jamaSuggestions = jamaSet.toList()..sort();
+        naamSuggestions = naamSet.toList()..sort();
+      });
+    } catch (e) {
+      debugPrint('Autocomplete data error: $e');
+    }
   }
 
   @override
@@ -63,78 +83,89 @@ class _GudBillScreenState extends State<GudBillScreen> {
     setState(() {
       partyList.add({
         'partyName': TextEditingController(),
-        'items': [
-          {
-            'bags': TextEditingController(),
-            'kg': TextEditingController(),
-            'description': TextEditingController(),
-            'rate': TextEditingController(),
-            'total': TextEditingController(),
-          },
-        ],
+        'items': <Map<String, TextEditingController>>[_newItem()],
       });
     });
   }
 
   void addNewItem(int partyIndex) {
     setState(() {
-      partyList[partyIndex]['items'].add({
-        'bags': TextEditingController(),
-        'kg': TextEditingController(),
-        'description': TextEditingController(),
-        'rate': TextEditingController(),
-        'total': TextEditingController(),
-      });
+      (partyList[partyIndex]['items'] as List).add(_newItem());
     });
   }
 
   void removeItem(int partyIndex, int itemIndex) {
-    setState(() {
-      partyList[partyIndex]['items'].removeAt(itemIndex);
-    });
+    final items = partyList[partyIndex]['items'] as List;
+
+    if (items.length <= 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('At least one selling detail is required.'),
+        ),
+      );
+      return;
+    }
+
+    final item =
+        items.removeAt(itemIndex) as Map<String, TextEditingController>;
+
+    for (final controller in item.values) {
+      controller.dispose();
+    }
+
+    setState(() {});
+  }
+
+  void _disposeParty(Map<String, dynamic> party) {
+    (party['partyName'] as TextEditingController).dispose();
+
+    for (final item in party['items'] as List) {
+      for (final controller
+          in (item as Map<String, TextEditingController>).values) {
+        controller.dispose();
+      }
+    }
   }
 
   Future<void> _selectDate(BuildContext context) async {
-    DateTime? pickedDate = await showDatePicker(
+    final initial =
+        DateFormat('dd-MM-yyyy').tryParse(dateController.text) ??
+        DateTime.now();
+
+    final pickedDate = await showDatePicker(
       context: context,
-      initialDate: DateTime.now(),
+      initialDate: initial,
       firstDate: DateTime(2024),
-      lastDate: DateTime(2026),
+      lastDate: DateTime(2100),
     );
 
-    if (pickedDate != null) {
-      String formattedDate = DateFormat('dd-MM-yyyy').format(pickedDate);
+    if (pickedDate != null && mounted) {
       setState(() {
-        dateController.text = formattedDate;
+        dateController.text = DateFormat('dd-MM-yyyy').format(pickedDate);
       });
     }
   }
 
   void calculateTotal(int partyIndex, int itemIndex) {
-    double bags =
-        double.tryParse(
-          partyList[partyIndex]['items'][itemIndex]['bags']!.text,
-        ) ??
-        0;
-    double kg =
-        double.tryParse(
-          partyList[partyIndex]['items'][itemIndex]['kg']!.text,
-        ) ??
-        0;
-    double rate =
-        double.tryParse(
-          partyList[partyIndex]['items'][itemIndex]['rate']!.text,
-        ) ??
-        0;
-    double total = (bags * kg) / 40 * rate;
+    final item =
+        partyList[partyIndex]['items'][itemIndex]
+            as Map<String, TextEditingController>;
+
+    final bags = double.tryParse(item['bags']!.text) ?? 0;
+    final kg = double.tryParse(item['kg']!.text) ?? 0;
+    final rate = double.tryParse(item['rate']!.text) ?? 0;
+
+    final total = (bags * kg) / 40 * rate;
 
     setState(() {
-      partyList[partyIndex]['items'][itemIndex]['total']!.text = total
-          .toStringAsFixed(2);
+      item['total']!.text = total.toStringAsFixed(2);
     });
   }
 
-  void saveData() async {
+  // Save data to Google Sheets.
+  Future<void> saveData() async {
+    if (isLoading) return;
+
     if (dateController.text.isEmpty ||
         purchasedParty.text.isEmpty ||
         driverNumber.text.isEmpty ||
@@ -150,620 +181,680 @@ class _GudBillScreenState extends State<GudBillScreen> {
       return;
     }
 
-    setState(() {
-      isLoading = true;
-    });
+    for (int i = 0; i < partyList.length; i++) {
+      final partyName = (partyList[i]['partyName'] as TextEditingController)
+          .text
+          .trim();
 
-    double totalQuantity = 0;
-    double totalAmount = double.tryParse(totalRaqam.text) ?? 0;
-
-    // Calculate total quantity across all parties
-    for (var party in partyList) {
-      for (var item in party['items']) {
-        totalQuantity += double.tryParse(item['bags'].text) ?? 0;
+      if (partyName.isEmpty) {
+        CustomSnackBar(
+          context,
+          Text('Please enter Party Name for selling party ${i + 1}.'),
+        );
+        return;
       }
     }
 
-    // First Entry (Main Entry)
-    List<String> firstEntry = [
-      dateController.text.replaceAll("'", ""), // Date
-      purchasedParty.text, // Jama (Purchased Party)
-      "Good Bill", // Type
-      "Rizwan Rasheed", // Naam
-      totalQuantity.toString(), // Quantity (Total Sum)
-      totalAmount.toString(), // Amount (Total Sum)
-      "Total Weight : ${totalKG.text}, Gud Bill Number : ${goodBillNumber.text}, Driver Number : ${driverNumber.text}, Truck Number : ${truckNumber.text}", // Details
-    ];
+    setState(() => isLoading = true);
 
-    await UserSheetsApi.insertRow(firstEntry); // Upload first entry
+    try {
+      double totalQuantity = 0;
+      final totalAmount = double.tryParse(totalRaqam.text) ?? 0;
 
-    // Upload Multiple Entries (Per Party)
-    for (var party in partyList) {
-      String partyName = party['partyName'].text;
-      double partyQuantity = 0; // Same logic for quantity
-      double partyAmount = 0;
-      double multipliedWeight = 0; // New variable for (bags * kg) calculation
-      List<String> tafseelList = []; // Store all Tafseel descriptions
+      for (final party in partyList) {
+        for (final item in party['items'] as List) {
+          final controllers = item as Map<String, TextEditingController>;
 
-      for (var item in party['items']) {
-        double bags = double.tryParse(item['bags'].text) ?? 0;
-        double kg = double.tryParse(item['kg'].text) ?? 0;
-        double total = double.tryParse(item['total'].text) ?? 0;
-        String tafseel = item['description'].text; // Get Tafseel data
-
-        partyQuantity += bags; // Keeping original quantity logic (sum of bags)
-        partyAmount += total;
-        multipliedWeight += (bags * kg); // Multiply total bags by total weight
-        if (tafseel.isNotEmpty) {
-          tafseelList.add(tafseel); // Add Tafseel to list if not empty
+          totalQuantity += double.tryParse(controllers['bags']!.text) ?? 0;
         }
       }
 
-      String tafseelDetails = tafseelList.isNotEmpty
-          ? tafseelList.join(", ")
-          : "No Tafseel";
-
-      List<String> partyEntry = [
-        dateController.text.replaceAll("'", ""), // Date (Same)
-        "Rizwan Rasheed", // Jama
-        "Good Bill", // Type
-        partyName, // Naam (Party Name)
-        partyQuantity.toString(), // Quantity (Original sum of bags)
-        partyAmount.toString(), // Amount (Party Sum)
-        "Total Bags: ${partyQuantity.toString()} Total Weight: ${multipliedWeight.toString()}, Gud Bill Number: ${goodBillNumber.text}, Tafseel: $tafseelDetails", // Tafseel added
+      // Main entry.
+      final List<String> firstEntry = [
+        dateController.text.replaceAll("'", ""),
+        purchasedParty.text,
+        'Good Bill',
+        'Rizwan Rasheed',
+        totalQuantity.toString(),
+        totalAmount.toString(),
+        'Total Weight : ${totalKG.text}, Gud Bill Number : ${goodBillNumber.text}, Driver Number : ${driverNumber.text}, Truck Number : ${truckNumber.text}',
       ];
 
-      await UserSheetsApi.insertRow(partyEntry); // Upload Party Entry
-    }
+      await UserSheetsApi.insertRow(firstEntry);
 
-    // Clear input fields after saving
+      // One additional sheet row for each selling party.
+      for (final party in partyList) {
+        final partyName = (party['partyName'] as TextEditingController).text
+            .trim();
 
-    CustomSnackBar(
-      context,
-      const Text('Data successfully saved to Google Sheets!'),
-    );
-    await Share.share(
-      'Date : ${dateController.text}, \nDriver Phone Number : ${driverNumber.text}, \nTruck Number : ${truckNumber.text} \nBaboo and Company, Galla Mandi, Liaqatpur',
-    );
+        double partyQuantity = 0;
+        double partyAmount = 0;
+        double multipliedWeight = 0;
 
-    setState(() {
+        final tafseelList = <String>[];
+
+        for (final item in party['items'] as List) {
+          final controllers = item as Map<String, TextEditingController>;
+
+          final bags = double.tryParse(controllers['bags']!.text) ?? 0;
+
+          final kg = double.tryParse(controllers['kg']!.text) ?? 0;
+
+          final total = double.tryParse(controllers['total']!.text) ?? 0;
+
+          final tafseel = controllers['description']!.text.trim();
+
+          partyQuantity += bags;
+          partyAmount += total;
+          multipliedWeight += bags * kg;
+
+          if (tafseel.isNotEmpty) {
+            tafseelList.add(tafseel);
+          }
+        }
+
+        final tafseelDetails = tafseelList.isNotEmpty
+            ? tafseelList.join(', ')
+            : 'No Tafseel';
+
+        final List<String> partyEntry = [
+          dateController.text.replaceAll("'", ""),
+          'Rizwan Rasheed',
+          'Good Bill',
+          partyName,
+          partyQuantity.toString(),
+          partyAmount.toString(),
+          'Total Bags: ${partyQuantity.toString()} Total Weight: ${multipliedWeight.toString()}, Gud Bill Number: ${goodBillNumber.text}, Tafseel: $tafseelDetails',
+        ];
+
+        await UserSheetsApi.insertRow(partyEntry);
+      }
+
+      if (!mounted) return;
+
+      CustomSnackBar(
+        context,
+        const Text('Data successfully saved to Google Sheets!'),
+      );
+
+      final shareText =
+          'Date : ${dateController.text}, \nDriver Phone Number : ${driverNumber.text}, \nTruck Number : ${truckNumber.text} \nBaboo and Company, Galla Mandi, Liaqatpur';
+
+      // Clear the form after successful upload.
       purchasedParty.clear();
       driverNumber.clear();
       goodBillNumber.clear();
       totalKG.clear();
       totalRaqam.clear();
       truckNumber.clear();
-      partyList.clear();
-      isLoading = false;
-    });
+
+      for (final party in partyList) {
+        _disposeParty(party);
+      }
+
+      setState(() => partyList.clear());
+
+      await Share.share(shareText);
+    } catch (e, stackTrace) {
+      debugPrint('Gud Bill upload error: $e');
+      debugPrintStack(stackTrace: stackTrace);
+
+      if (mounted) {
+        QuickAlert.show(
+          context: context,
+          type: QuickAlertType.error,
+          title: 'Upload Failed',
+          text:
+              'Could not complete the upload. Please check your connection and try again.\n$e',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => isLoading = false);
+      }
+    }
   }
 
   Future<bool> isInternetAvailable() async {
-    List<ConnectivityResult> results = await Connectivity().checkConnectivity();
-    return results.isNotEmpty && results.contains(ConnectivityResult.mobile) ||
-        results.contains(ConnectivityResult.wifi);
+    final results = await Connectivity().checkConnectivity();
+
+    return results.contains(ConnectivityResult.mobile) ||
+        results.contains(ConnectivityResult.wifi) ||
+        results.contains(ConnectivityResult.ethernet);
+  }
+
+  Future<void> _handleUpload() async {
+    if (isLoading) return;
+
+    try {
+      final hasInternet = await isInternetAvailable();
+
+      if (!mounted) return;
+
+      if (hasInternet) {
+        await saveData();
+      } else {
+        QuickAlert.show(
+          context: context,
+          type: QuickAlertType.error,
+          title: 'No Internet',
+          text: 'You are Disconnected',
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      QuickAlert.show(
+        context: context,
+        type: QuickAlertType.error,
+        title: 'Connection Error',
+        text: 'Unable to check your internet connection.',
+      );
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    double screenWidth = MediaQuery.of(context).size.width;
-    double screenHeight = MediaQuery.of(context).size.height;
+  void dispose() {
+    purchasedParty.dispose();
+    driverNumber.dispose();
+    goodBillNumber.dispose();
+    totalKG.dispose();
+    totalRaqam.dispose();
+    truckNumber.dispose();
+    dateController.dispose();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Cash Memo Gud Bill'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: isLoading
-                ? const CircularProgressIndicator()
-                : InkWell(
-                    onTap: () async {
-                      bool hasInternet = await isInternetAvailable();
-                      if (hasInternet) {
-                        saveData();
-                      } else {
-                        QuickAlert.show(
-                          context: context,
-                          type: QuickAlertType.error,
-                          title: 'No Internet',
-                          text: 'You are Disconnected',
-                        );
-                      }
-                    },
-                    child: const Icon(Icons.file_upload_outlined, size: 35),
-                  ),
-          ),
-        ],
+    for (final party in partyList) {
+      _disposeParty(party);
+    }
+
+    super.dispose();
+  }
+
+  // Normal text field.
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String label,
+    String? hint,
+    TextInputType keyboardType = TextInputType.text,
+    ValueChanged<String>? onChanged,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      onChanged: onChanged,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        border: const OutlineInputBorder(),
+        isDense: true,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 1,
-                          child: GestureDetector(
-                            onTap: () => _selectDate(context),
-                            child: AbsorbPointer(
-                              child: TextField(
-                                controller: dateController,
-                                readOnly: true,
-                                decoration: InputDecoration(
-                                  label: Text(
-                                    'Date',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: screenWidth * 0.030,
-                                    ),
-                                  ),
-                                  border: const OutlineInputBorder(),
-                                  suffixIcon: IconButton(
-                                    icon: const Icon(Icons.calendar_today),
-                                    onPressed: () => _selectDate(context),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 2,
-                          child: DropdownButtonFormField<String>(
-                            value: purchasedParty.text.isEmpty
-                                ? null
-                                : purchasedParty.text,
-                            decoration: const InputDecoration(
-                              labelText: 'Purchased From',
-                              border: OutlineInputBorder(),
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 5,
-                              ),
-                            ),
-                            items:
-                                [
-                                      "Talib Hussain LQP",
-                                      "Al Hilal Corporation",
-                                      "Liaqat Amjad Yazman",
-                                      "No Choice",
-                                    ]
-                                    .map(
-                                      (String item) => DropdownMenuItem<String>(
-                                        value: item,
-                                        child: Text(item),
-                                      ),
-                                    )
-                                    .toList(),
-                            onChanged: (String? newValue) {
-                              if (newValue != null) {
-                                setState(() {
-                                  purchasedParty.text = newValue;
-                                });
-                              }
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 1,
-                          child: TextField(
-                            controller: totalKG,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              label: Text(
-                                'Total Weight KG',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: screenWidth * 0.030,
-                                ),
-                              ),
-                              border: const OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 1,
-                          child: TextField(
-                            controller: goodBillNumber,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              label: Text(
-                                'Gud Bill',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: screenWidth * 0.030,
-                                ),
-                              ),
-                              border: const OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 1,
-                          child: TextField(
-                            controller: totalRaqam,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              label: Text(
-                                'Total Raqam',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: screenWidth * 0.030,
-                                ),
-                              ),
-                              border: const OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 1,
-                          child: TextField(
-                            controller: truckNumber,
-                            keyboardType: TextInputType.text,
-                            decoration: InputDecoration(
-                              label: Text(
-                                'Truck No',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: screenWidth * 0.030,
-                                ),
-                              ),
-                              border: const OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 1,
-                          child: TextField(
-                            controller: driverNumber,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              label: Text(
-                                'Driver Number',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: screenWidth * 0.030,
-                                ),
-                              ),
-                              border: const OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Divider(thickness: 2),
-                    const SizedBox(height: 10),
-                    ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: partyList.length,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemBuilder: (context, partyIndex) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Center(
-                              child: Text(
-                                '${partyIndex + 1}',
-                                style: const TextStyle(
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              height: 60, // Set a defined height
-                              child: Autocomplete<String>(
-                                optionsBuilder:
-                                    (TextEditingValue textEditingValue) {
-                                      if (textEditingValue.text.isEmpty) {
-                                        return const Iterable<String>.empty();
-                                      }
-                                      List<String> combinedSuggestions =
-                                          (jamaSuggestions + naamSuggestions)
-                                              .toSet()
-                                              .toList();
-                                      return combinedSuggestions.where(
-                                        (option) =>
-                                            option.toLowerCase().contains(
-                                              textEditingValue.text
-                                                  .toLowerCase(),
-                                            ),
-                                      );
-                                    },
-                                onSelected: (String selection) {
-                                  setState(() {
-                                    partyList[partyIndex]['partyName'].text =
-                                        selection;
-                                  });
-                                },
-                                fieldViewBuilder:
-                                    (
-                                      context,
-                                      textFieldController,
-                                      focusNode,
-                                      onEditingComplete,
-                                    ) {
-                                      // Assign the initial value only once
-                                      if (textFieldController.text.isEmpty) {
-                                        textFieldController.text =
-                                            partyList[partyIndex]['partyName']
-                                                .text;
-                                      }
+    );
+  }
 
-                                      textFieldController.addListener(() {
-                                        // Avoid calling `setState()` unnecessarily
-                                        if (partyList[partyIndex]['partyName']
-                                                .text !=
-                                            textFieldController.text) {
-                                          partyList[partyIndex]['partyName']
-                                                  .text =
-                                              textFieldController.text;
-                                        }
-                                      });
+  Widget _buildResponsiveField({required double width, required Widget child}) {
+    return SizedBox(width: width, child: child);
+  }
 
-                                      return TextField(
-                                        controller: textFieldController,
-                                        focusNode: focusNode,
-                                        onEditingComplete: onEditingComplete,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Party Name',
-                                          border: OutlineInputBorder(),
-                                        ),
-                                      );
-                                    },
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            ListView.builder(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount:
-                                  partyList[partyIndex]['items'].length +
-                                  1, // Extra item for total weight
-                              itemBuilder: (context, itemIndex) {
-                                if (itemIndex <
-                                    partyList[partyIndex]['items'].length) {
-                                  double quantity =
-                                      double.tryParse(
-                                        partyList[partyIndex]['items'][itemIndex]['bags']
-                                                ?.text ??
-                                            '0',
-                                      ) ??
-                                      0;
-                                  double kg =
-                                      double.tryParse(
-                                        partyList[partyIndex]['items'][itemIndex]['kg']
-                                                ?.text ??
-                                            '0',
-                                      ) ??
-                                      0;
-                                  double itemWeight = quantity * kg;
+  // PURCHASED FROM AUTOCOMPLETE FIELD.
+  // Suggestions come from both Jama and Naam columns.
+  Widget _buildPurchasedFromField() {
+    final suggestions = (jamaSuggestions + naamSuggestions).toSet().toList();
 
-                                  return Column(
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            flex: 1,
-                                            child: TextField(
-                                              controller:
-                                                  partyList[partyIndex]['items'][itemIndex]['bags'],
-                                              keyboardType:
-                                                  TextInputType.number,
-                                              decoration: InputDecoration(
-                                                label: Text(
-                                                  'Quantity',
-                                                  style: TextStyle(
-                                                    fontWeight: FontWeight.w600,
-                                                    fontSize:
-                                                        screenWidth * 0.040,
-                                                  ),
-                                                ),
-                                                border:
-                                                    const OutlineInputBorder(),
-                                                hintText: "Katta",
-                                              ),
-                                              onChanged: (_) => calculateTotal(
-                                                partyIndex,
-                                                itemIndex,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            flex: 1,
-                                            child: TextField(
-                                              controller:
-                                                  partyList[partyIndex]['items'][itemIndex]['kg'],
-                                              keyboardType:
-                                                  TextInputType.number,
-                                              decoration: InputDecoration(
-                                                label: Text(
-                                                  'Kilogram',
-                                                  style: TextStyle(
-                                                    fontWeight: FontWeight.w600,
-                                                    fontSize:
-                                                        screenWidth * 0.040,
-                                                  ),
-                                                ),
-                                                border:
-                                                    const OutlineInputBorder(),
-                                                hintText: "Weight Per Bag",
-                                              ),
-                                              onChanged: (_) => calculateTotal(
-                                                partyIndex,
-                                                itemIndex,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            flex: 1,
-                                            child: Text(
-                                              '$itemWeight KG',
-                                              style: const TextStyle(
-                                                fontSize: 18,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: TextField(
-                                              controller:
-                                                  partyList[partyIndex]['items'][itemIndex]['rate'],
-                                              keyboardType:
-                                                  TextInputType.number,
-                                              decoration: InputDecoration(
-                                                label: Text(
-                                                  'Rate',
-                                                  style: TextStyle(
-                                                    fontWeight: FontWeight.w600,
-                                                    fontSize:
-                                                        screenWidth * 0.040,
-                                                  ),
-                                                ),
-                                                border:
-                                                    const OutlineInputBorder(),
-                                                hintText: "Rate as per 40 KG",
-                                              ),
-                                              onChanged: (_) => calculateTotal(
-                                                partyIndex,
-                                                itemIndex,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Text(
-                                              'Rs. ${partyList[partyIndex]['items'][itemIndex]['total']!.text}',
-                                              style: const TextStyle(
-                                                fontSize: 18,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            flex: 2,
-                                            child: TextField(
-                                              controller:
-                                                  partyList[partyIndex]['items'][itemIndex]['description'],
-                                              keyboardType: TextInputType.text,
-                                              decoration: InputDecoration(
-                                                label: Text(
-                                                  'Tafseel',
-                                                  style: TextStyle(
-                                                    fontWeight: FontWeight.w600,
-                                                    fontSize:
-                                                        screenWidth * 0.040,
-                                                  ),
-                                                ),
-                                                border:
-                                                    const OutlineInputBorder(),
-                                                hintText: "Bori/Lal/Sabza",
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          IconButton(
-                                            icon: const Icon(
-                                              Icons.delete,
-                                              color: Colors.red,
-                                            ),
-                                            onPressed: () => removeItem(
-                                              partyIndex,
-                                              itemIndex,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(width: 10),
-                                      const Divider(),
-                                    ],
-                                  );
-                                }
-                              },
-                            ),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.all(10),
-                                  child: Button_Widget(
-                                    context,
-                                    'Add Selling Details',
-                                    Colors.black,
-                                    () => addNewItem(partyIndex),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const Divider(thickness: 2),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
+    return Autocomplete<String>(
+      initialValue: TextEditingValue(text: purchasedParty.text),
+
+      optionsBuilder: (value) {
+        if (value.text.trim().isEmpty) {
+          return const Iterable<String>.empty();
+        }
+
+        return suggestions.where(
+          (option) => option.toLowerCase().contains(value.text.toLowerCase()),
+        );
+      },
+
+      onSelected: (selection) {
+        purchasedParty.text = selection;
+        setState(() {});
+      },
+
+      fieldViewBuilder:
+          (context, textController, focusNode, onEditingComplete) {
+            if (textController.text != purchasedParty.text) {
+              textController.value = purchasedParty.value;
+            }
+
+            return TextField(
+              controller: textController,
+              focusNode: focusNode,
+              onChanged: (value) {
+                purchasedParty.text = value;
+              },
+              onEditingComplete: onEditingComplete,
+              decoration: const InputDecoration(
+                labelText: 'Purchased From',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            );
+          },
+    );
+  }
+
+  Widget _buildHeaderFields(double availableWidth) {
+    final fieldWidth = availableWidth >= 1100
+        ? (availableWidth - 36) / 4
+        : availableWidth >= 650
+        ? (availableWidth - 12) / 2
+        : availableWidth;
+
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      children: [
+        _buildResponsiveField(
+          width: fieldWidth,
+          child: GestureDetector(
+            onTap: () => _selectDate(context),
+            child: AbsorbPointer(
+              child: TextField(
+                controller: dateController,
+                readOnly: true,
+                decoration: const InputDecoration(
+                  labelText: 'Date',
+                  border: OutlineInputBorder(),
+                  suffixIcon: Icon(Icons.calendar_today),
+                  isDense: true,
                 ),
               ),
             ),
+          ),
+        ),
+
+        // Updated Purchased From field.
+        _buildResponsiveField(
+          width: fieldWidth,
+          child: _buildPurchasedFromField(),
+        ),
+
+        _buildResponsiveField(
+          width: fieldWidth,
+          child: _buildTextField(
+            controller: totalKG,
+            label: 'Total Weight KG',
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          ),
+        ),
+
+        _buildResponsiveField(
+          width: fieldWidth,
+          child: _buildTextField(
+            controller: goodBillNumber,
+            label: 'Gud Bill',
+            keyboardType: TextInputType.number,
+          ),
+        ),
+
+        _buildResponsiveField(
+          width: fieldWidth,
+          child: _buildTextField(
+            controller: totalRaqam,
+            label: 'Total Raqam',
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          ),
+        ),
+
+        _buildResponsiveField(
+          width: fieldWidth,
+          child: _buildTextField(controller: truckNumber, label: 'Truck No'),
+        ),
+
+        _buildResponsiveField(
+          width: fieldWidth,
+          child: _buildTextField(
+            controller: driverNumber,
+            label: 'Driver Number',
+            keyboardType: TextInputType.phone,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // SELLING PARTY NAME AUTOCOMPLETE.
+  Widget _buildPartyNameField(int partyIndex) {
+    final controller =
+        partyList[partyIndex]['partyName'] as TextEditingController;
+
+    final suggestions = (jamaSuggestions + naamSuggestions).toSet().toList();
+
+    return Autocomplete<String>(
+      initialValue: TextEditingValue(text: controller.text),
+
+      optionsBuilder: (value) {
+        if (value.text.trim().isEmpty) {
+          return const Iterable<String>.empty();
+        }
+
+        return suggestions.where(
+          (option) => option.toLowerCase().contains(value.text.toLowerCase()),
+        );
+      },
+
+      onSelected: (selection) {
+        controller.text = selection;
+        setState(() {});
+      },
+
+      fieldViewBuilder:
+          (context, textController, focusNode, onEditingComplete) {
+            if (textController.text != controller.text) {
+              textController.value = controller.value;
+            }
+
+            return TextField(
+              controller: textController,
+              focusNode: focusNode,
+              onChanged: (value) => controller.text = value,
+              onEditingComplete: onEditingComplete,
+              decoration: const InputDecoration(
+                labelText: 'Party Name',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            );
+          },
+    );
+  }
+
+  Widget _buildItemCard(int partyIndex, int itemIndex, double availableWidth) {
+    final item =
+        partyList[partyIndex]['items'][itemIndex]
+            as Map<String, TextEditingController>;
+
+    final bags = double.tryParse(item['bags']!.text) ?? 0;
+    final kg = double.tryParse(item['kg']!.text) ?? 0;
+    final itemWeight = bags * kg;
+
+    final isWide = availableWidth >= 1100;
+
+    final fieldWidth = isWide
+        ? (availableWidth - 48) / 5
+        : availableWidth >= 560
+        ? (availableWidth - 12) / 2
+        : availableWidth;
+
+    Widget quantityField() => SizedBox(
+      width: fieldWidth,
+      child: _buildTextField(
+        controller: item['bags']!,
+        label: 'Quantity',
+        hint: 'Katta',
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        onChanged: (_) => calculateTotal(partyIndex, itemIndex),
+      ),
+    );
+
+    Widget kgField() => SizedBox(
+      width: fieldWidth,
+      child: _buildTextField(
+        controller: item['kg']!,
+        label: 'Kilogram',
+        hint: 'Weight Per Bag',
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        onChanged: (_) => calculateTotal(partyIndex, itemIndex),
+      ),
+    );
+
+    Widget rateField() => SizedBox(
+      width: fieldWidth,
+      child: _buildTextField(
+        controller: item['rate']!,
+        label: 'Rate',
+        hint: 'Rate as per 40 KG',
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        onChanged: (_) => calculateTotal(partyIndex, itemIndex),
+      ),
+    );
+
+    Widget totalValue() => SizedBox(
+      width: fieldWidth,
+      child: Container(
+        height: 40,
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          border: Border.all(color: Theme.of(context).dividerColor),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          'Rs. ${item['total']!.text.isEmpty ? '0.00' : item['total']!.text}',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+
+    return Card(
+      elevation: 3,
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                quantityField(),
+                kgField(),
+                Text(
+                  '${itemWeight.toStringAsFixed(2)} KG',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                rateField(),
+                totalValue(),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
             Row(
               children: [
-                // Expanded(
-                //   child: Padding(
-                //       padding: const EdgeInsets.all(10),
-                //       child: isLoading
-                //           ? const Center(child: CircularProgressIndicator())
-                //           : Button_Widget(
-                //               context,
-                //               'Upload Order Now..',
-                //               Colors.black,
-                //               saveData,
-                //             )),
-                // ),
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Button_Widget(
-                      context,
-                      'Add Selling Party',
-                      Colors.redAccent,
-                      addNewParty,
-                    ),
+                  child: _buildTextField(
+                    controller: item['description']!,
+                    label: 'Tafseel',
+                    hint: 'Bori/Lal/Sabza',
                   ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Delete detail',
+                  icon: const Icon(Icons.delete, color: Colors.red),
+                  onPressed: () => removeItem(partyIndex, itemIndex),
                 ),
               ],
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildPartyCard(int partyIndex, double availableWidth) {
+    final items = partyList[partyIndex]['items'] as List;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      elevation: 10,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(child: Text('${partyIndex + 1}')),
+
+                const SizedBox(width: 12),
+
+                const Expanded(
+                  child: Text(
+                    'Selling Party',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ),
+
+                Text(
+                  '${items.length} ${items.length == 1 ? 'item' : 'items'}',
+                  style: TextStyle(color: Theme.of(context).hintColor),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 14),
+
+            _buildPartyNameField(partyIndex),
+
+            const SizedBox(height: 14),
+
+            ...List.generate(
+              items.length,
+              (itemIndex) =>
+                  _buildItemCard(partyIndex, itemIndex, availableWidth),
+            ),
+
+            Align(
+              alignment: Alignment.centerRight,
+              child: Button_Widget(
+                context,
+                'Add Selling Details',
+                Colors.black,
+                () => addNewItem(partyIndex),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Cash Memo Gud Bill'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: isLoading
+                ? const Center(
+                    child: SizedBox(
+                      height: 25,
+                      width: 25,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : IconButton(
+                    tooltip: 'Upload bill',
+                    onPressed: _handleUpload,
+                    icon: const Icon(Icons.file_upload_outlined, size: 30),
+                  ),
+          ),
+        ],
+      ),
+
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final screenWidth = constraints.maxWidth;
+
+          final horizontalPadding = screenWidth >= 1000 ? 24.0 : 12.0;
+
+          final availableWidth = (screenWidth - horizontalPadding * 2).clamp(
+            280.0,
+            1400.0,
+          );
+
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1450),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalPadding,
+                  vertical: 16,
+                ),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildHeaderFields(availableWidth),
+
+                            const SizedBox(height: 18),
+
+                            const Divider(thickness: 1.5),
+
+                            const SizedBox(height: 12),
+
+                            if (partyList.isEmpty)
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(24),
+                                margin: const EdgeInsets.only(bottom: 12),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest
+                                      .withValues(alpha: 0.35),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Column(
+                                  children: [
+                                    Icon(Icons.receipt_long, size: 38),
+                                    SizedBox(height: 8),
+                                    Text(
+                                      'No selling party added yet.',
+                                      style: TextStyle(fontSize: 16),
+                                    ),
+                                    Text('Tap "Add Selling Party" to begin.'),
+                                  ],
+                                ),
+                              ),
+
+                            ...List.generate(
+                              partyList.length,
+                              (index) => _buildPartyCard(index, availableWidth),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    SizedBox(
+                      width: screenWidth >= 700 ? 360 : double.infinity,
+                      child: Button_Widget(
+                        context,
+                        'Add Selling Party',
+                        Colors.redAccent,
+                        addNewParty,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

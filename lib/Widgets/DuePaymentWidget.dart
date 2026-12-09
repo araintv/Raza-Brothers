@@ -25,7 +25,7 @@ class DueGrid extends StatelessWidget {
     } else if (width < 1024) {
       crossAxisCount = 2;
     } else {
-      crossAxisCount = 3;
+      crossAxisCount = 5;
     }
 
     return MasonryGridView.count(
@@ -38,14 +38,11 @@ class DueGrid extends StatelessWidget {
         final accountName = groupedData.keys.elementAt(index);
         final dues = groupedData[accountName]!;
 
-        final totalDue = dues.fold<double>(
-          0.0,
-          (sum, due) {
-            final parts = due.split(" - ");
-            return sum +
-                (parts.length > 1 ? double.tryParse(parts[1]) ?? 0.0 : 0.0);
-          },
-        );
+        final totalDue = dues.fold<double>(0.0, (sum, due) {
+          final parts = due.split(" - ");
+          return sum +
+              (parts.length > 1 ? double.tryParse(parts[1]) ?? 0.0 : 0.0);
+        });
 
         return Card(
           elevation: 0,
@@ -66,7 +63,9 @@ class DueGrid extends StatelessWidget {
                       child: Text(
                         accountName,
                         style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.bold),
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -79,13 +78,15 @@ class DueGrid extends StatelessWidget {
                 ),
 
                 // List of dues (variable length)
-                ...dues.map((due) => Padding(
-                      padding: const EdgeInsets.only(left: 6, top: 2),
-                      child: Text(
-                        due.replaceAll("'", ""),
-                        style: const TextStyle(fontSize: 14, color: Colors.red),
-                      ),
-                    )),
+                ...dues.map(
+                  (due) => Padding(
+                    padding: const EdgeInsets.only(left: 6, top: 2),
+                    child: Text(
+                      due.replaceAll("'", ""),
+                      style: const TextStyle(fontSize: 14, color: Colors.red),
+                    ),
+                  ),
+                ),
 
                 const Divider(),
 
@@ -93,9 +94,10 @@ class DueGrid extends StatelessWidget {
                 Text(
                   "Total Due: ${totalDue.toStringAsFixed(0)}",
                   style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.blue),
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.blue,
+                  ),
                 ),
               ],
             ),

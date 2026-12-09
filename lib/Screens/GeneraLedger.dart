@@ -179,7 +179,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                             child: const Text(
                                               'Date',
                                               style: TextStyle(
-                                                fontSize: 10,
+                                                fontSize: 20,
                                                 fontWeight: FontWeight.bold,
                                               ),
                                             ),
@@ -190,7 +190,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                             child: const Text(
                                               'Jama',
                                               style: TextStyle(
-                                                fontSize: 10,
+                                                fontSize: 20,
                                                 fontWeight: FontWeight.bold,
                                               ),
                                             ),
@@ -201,7 +201,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                             child: const Text(
                                               'Type',
                                               style: TextStyle(
-                                                fontSize: 10,
+                                                fontSize: 20,
                                                 fontWeight: FontWeight.bold,
                                               ),
                                             ),
@@ -212,7 +212,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                             child: const Text(
                                               'Naam',
                                               style: TextStyle(
-                                                fontSize: 10,
+                                                fontSize: 20,
                                                 fontWeight: FontWeight.bold,
                                               ),
                                             ),
@@ -223,7 +223,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                             child: const Text(
                                               'Amount',
                                               style: TextStyle(
-                                                fontSize: 10,
+                                                fontSize: 20,
                                                 fontWeight: FontWeight.bold,
                                               ),
                                             ),
@@ -234,7 +234,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                             child: const Text(
                                               'Edit',
                                               style: TextStyle(
-                                                fontSize: 10,
+                                                fontSize: 20,
                                                 fontWeight: FontWeight.bold,
                                               ),
                                               textAlign: TextAlign.center,
@@ -246,7 +246,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                             child: const Text(
                                               'DLT',
                                               style: TextStyle(
-                                                fontSize: 10,
+                                                fontSize: 20,
                                                 fontWeight: FontWeight.bold,
                                               ),
                                               textAlign: TextAlign.center,
@@ -296,7 +296,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                                   child: Text(
                                                     row[0].replaceAll("'", ""),
                                                     style: const TextStyle(
-                                                      fontSize: 10,
+                                                      fontSize: 15,
                                                     ),
                                                   ),
                                                 ),
@@ -306,7 +306,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                                   child: Text(
                                                     row[1],
                                                     style: const TextStyle(
-                                                      fontSize: 10,
+                                                      fontSize: 15,
                                                     ),
                                                   ),
                                                 ),
@@ -316,7 +316,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                                   child: Text(
                                                     row[2],
                                                     style: const TextStyle(
-                                                      fontSize: 10,
+                                                      fontSize: 15,
                                                     ),
                                                   ),
                                                 ),
@@ -326,7 +326,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                                   child: Text(
                                                     row[3],
                                                     style: const TextStyle(
-                                                      fontSize: 10,
+                                                      fontSize: 15,
                                                     ),
                                                   ),
                                                 ),
@@ -336,7 +336,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                                   child: Text(
                                                     row[5],
                                                     style: const TextStyle(
-                                                      fontSize: 10,
+                                                      fontSize: 15,
                                                     ),
                                                   ),
                                                 ),
@@ -351,7 +351,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                                       child: const Icon(
                                                         Icons.edit,
                                                         color: Colors.blue,
-                                                        size: 18,
+                                                        size: 20,
                                                       ),
                                                     ),
                                                   ),
@@ -367,7 +367,7 @@ class _CustomerKhataState extends State<DailyCashBook> {
                                                       child: const Icon(
                                                         Icons.delete,
                                                         color: Colors.red,
-                                                        size: 18,
+                                                        size: 20,
                                                       ),
                                                     ),
                                                   ),

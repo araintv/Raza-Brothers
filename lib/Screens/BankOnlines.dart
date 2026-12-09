@@ -41,44 +41,60 @@ class _BankOnlinesState extends State<BankOnlines> {
   Future<void> fetchOnlineData() async {
     setState(() => isLoading = true);
 
-    final allRows = await UserSheetsApi.fetchAllRows();
-    if (allRows.isNotEmpty) {
-      final rows = allRows.sublist(1); // Skip header
+    try {
+      final allRows = await UserSheetsApi.fetchAllRows();
 
-      final filtered = rows
-          .where(
-            (row) =>
-                row.length >= 3 &&
-                row[2].toLowerCase().trim() == 'online' &&
-                ((row.length > 1 && row[1].trim().isNotEmpty) ||
-                    (row.length > 3 && row[3].trim().isNotEmpty)),
-          )
-          .toList();
+      if (allRows.isNotEmpty) {
+        final rows = allRows.sublist(1);
 
-      // Group by date
-      Map<String, List<List<String>>> grouped = {};
-      for (var row in filtered) {
-        final date = row[0].replaceAll("'", "").trim();
-        grouped.putIfAbsent(date, () => []).add(row);
+        final filtered = rows
+            .where(
+              (row) =>
+                  row.length >= 3 &&
+                  row[2].toLowerCase().trim() == 'online' &&
+                  ((row.length > 1 && row[1].trim().isNotEmpty) ||
+                      (row.length > 3 && row[3].trim().isNotEmpty)),
+            )
+            .toList();
+
+        // Group by date
+        Map<String, List<List<String>>> grouped = {};
+
+        for (var row in filtered) {
+          final date = row[0].replaceAll("'", "").trim();
+          grouped.putIfAbsent(date, () => []).add(row);
+        }
+
+        // Sort dates descending
+        final sortedKeys = grouped.keys.toList()
+          ..sort((a, b) => parseDate(b).compareTo(parseDate(a)));
+
+        Map<String, List<List<String>>> sortedMap = {
+          for (var key in sortedKeys) key: grouped[key]!,
+        };
+
+        if (!mounted) return;
+
+        setState(() {
+          groupedData = sortedMap;
+          isLoading = false;
+        });
+      } else {
+        if (!mounted) return;
+
+        setState(() {
+          groupedData = {};
+          isLoading = false;
+        });
       }
+    } catch (e) {
+      if (!mounted) return;
 
-      // Sort dates descending (latest first)
-      final sortedKeys = grouped.keys.toList()
-        ..sort((a, b) => parseDate(b).compareTo(parseDate(a)));
+      setState(() => isLoading = false);
 
-      Map<String, List<List<String>>> sortedMap = {
-        for (var key in sortedKeys) key: grouped[key]!,
-      };
-
-      setState(() {
-        groupedData = sortedMap;
-        isLoading = false;
-      });
-    } else {
-      setState(() {
-        groupedData = {};
-        isLoading = false;
-      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error loading records: $e')));
     }
   }
 
@@ -91,12 +107,15 @@ class _BankOnlinesState extends State<BankOnlines> {
     try {
       dateStr = dateStr.replaceAll("'", "").trim();
       final parts = dateStr.split('-');
+
       if (parts.length == 3) {
         final day = int.parse(parts[0].padLeft(2, '0'));
         final month = int.parse(parts[1].padLeft(2, '0'));
         final year = int.parse(parts[2]);
+
         return DateTime(year, month, day);
       }
+
       return DateTime(2000);
     } catch (_) {
       return DateTime(2000);
@@ -105,30 +124,50 @@ class _BankOnlinesState extends State<BankOnlines> {
 
   double _parseAmountString(String? s) {
     if (s == null) return 0;
+
     final cleaned = s.replaceAll("'", "").replaceAll(",", "").trim();
+
     return double.tryParse(cleaned) ?? 0;
   }
 
   double _extractAmount(List<String> row) {
     final candidates = <int>[4, 5, 6, 7];
+
     for (var idx in candidates) {
       if (idx < row.length) {
         final val = row[idx].trim();
+
         if (val.isEmpty) continue;
+
         final cleaned = val.replaceAll(RegExp(r'[^\d\.\-]'), '');
+
         if (cleaned.isEmpty) continue;
+
         final parsed = double.tryParse(cleaned);
+
         if (parsed != null) return parsed;
+
         final looseParsed = _parseAmountString(val);
+
         if (looseParsed > 0) return looseParsed;
       }
     }
+
     for (var cell in row) {
       final cleaned = cell.replaceAll(RegExp(r'[^\d\.\-]'), '');
+
       final parsed = double.tryParse(cleaned);
+
       if (parsed != null) return parsed;
     }
+
     return 0;
+  }
+
+  String _formatAmount(double amount) {
+    return amount % 1 == 0
+        ? amount.toStringAsFixed(0)
+        : amount.toStringAsFixed(2);
   }
 
   @override
@@ -138,6 +177,11 @@ class _BankOnlinesState extends State<BankOnlines> {
         title: const Text('Recent Online Records'),
         centerTitle: true,
         actions: [
+          IconButton(
+            onPressed: fetchOnlineData,
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Refresh',
+          ),
           InkWell(
             onTap: () {
               Methods().navigateTo(context, const UploadOnlines());
@@ -150,111 +194,237 @@ class _BankOnlinesState extends State<BankOnlines> {
           ),
         ],
       ),
+
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : groupedData.isEmpty
           ? const Center(child: Text('No Online records found.'))
           : ListView(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(12),
               children: groupedData.entries.map((entry) {
-                String date = entry.key;
-                List<List<String>> rows = entry.value;
+                final date = entry.key;
+                final rows = entry.value;
 
                 double totalJama = 0;
                 double totalNaam = 0;
 
+                // Calculate daily totals
                 for (var r in rows) {
                   double amt = _extractAmount(r);
+
                   String jama = r.length > 1 ? r[1].trim() : '';
+
                   if (_isBankName(jama)) {
-                    totalNaam += amt; // Bank-side → red total
+                    totalNaam += amt;
                   } else {
-                    totalJama += amt; // Customer-side → green total
+                    totalJama += amt;
                   }
                 }
 
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 🔹 Date Header
-
-                    // 🟩 Green + 🟥 Red Totals
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          date,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.blue,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        if (totalNaam > 0)
+                    // DATE AND TOTALS
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        children: [
                           Text(
-                            "- Rs. ${totalNaam.toStringAsFixed(0)}",
+                            date,
                             style: const TextStyle(
-                              color: Colors.redAccent,
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.blue,
+                            ),
+                          ),
+
+                          const Spacer(),
+
+                          if (totalNaam > 0)
+                            Text(
+                              "- Rs. ${totalNaam.toStringAsFixed(0)}",
+                              style: const TextStyle(
+                                color: Colors.redAccent,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+
+                          const SizedBox(width: 10),
+
+                          Text(
+                            "+ Rs. ${totalJama.toStringAsFixed(0)}",
+                            style: const TextStyle(
+                              color: Colors.green,
+                              fontSize: 18,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                        Text(
-                          "+ Rs. ${totalJama.toStringAsFixed(0)}",
-                          style: const TextStyle(
-                            color: Colors.green,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
 
                     const Divider(thickness: 2),
                     const SizedBox(height: 6),
 
-                    // 🔸 Rows
-                    ...rows.map((row) {
-                      String jama = row.length > 1 ? row[1].trim() : '';
-                      String naam = row.length > 3 ? row[3].trim() : '';
-                      double amtValue = _extractAmount(row);
+                    // RESPONSIVE GRIDVIEW
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        int crossAxisCount;
 
-                      bool jamaIsBank = _isBankName(jama);
-                      String customerName = jamaIsBank ? naam : jama;
-                      String bankRef = jamaIsBank
-                          ? "From $jama"
-                          : "Bank: $naam";
+                        if (constraints.maxWidth >= 1100) {
+                          crossAxisCount = 5;
+                        } else if (constraints.maxWidth >= 750) {
+                          crossAxisCount = 5;
+                        } else if (constraints.maxWidth >= 500) {
+                          crossAxisCount = 5;
+                        } else {
+                          crossAxisCount = 5;
+                        }
 
-                      Color nameColor = jamaIsBank
-                          ? Colors.redAccent
-                          : Colors.green;
+                        return GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: rows.length,
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 4,
+                                crossAxisSpacing: 10,
+                                mainAxisSpacing: 10,
+                                mainAxisExtent: 120,
+                              ),
+                          itemBuilder: (context, index) {
+                            final row = rows[index];
 
-                      String amountDisplay = amtValue % 1 == 0
-                          ? amtValue.toStringAsFixed(0)
-                          : amtValue.toStringAsFixed(2);
+                            String jama = row.length > 1 ? row[1].trim() : '';
 
-                      return ListTile(
-                        contentPadding: const EdgeInsets.only(left: 5),
-                        title: Text(
-                          customerName == '------'
-                              ? '---  Unknown'
-                              : '✔  ${customerName}',
-                          style: TextStyle(
-                            color: customerName == '------'
-                                ? Colors.amber
-                                : nameColor,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        subtitle: Text(
-                          "        Rs. $amountDisplay    |    $bankRef",
-                          style: const TextStyle(color: Colors.black87),
-                        ),
-                      );
-                    }),
+                            String naam = row.length > 3 ? row[3].trim() : '';
 
+                            double amtValue = _extractAmount(row);
+
+                            bool jamaIsBank = _isBankName(jama);
+
+                            String customerName = jamaIsBank ? naam : jama;
+
+                            String bankRef = jamaIsBank
+                                ? "From $jama"
+                                : "Bank: $naam";
+
+                            Color nameColor = jamaIsBank
+                                ? Colors.redAccent
+                                : Colors.green;
+
+                            String amountDisplay = _formatAmount(amtValue);
+
+                            return Card(
+                              elevation: 15,
+                              clipBehavior: Clip.antiAlias,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceEvenly,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.check_circle,
+                                          color: Colors.green,
+                                          size: 20,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            customerName == '------'
+                                                ? '---  Unknown'
+                                                : customerName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: customerName == '------'
+                                                  ? Colors.amber
+                                                  : nameColor,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 20,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+
+                                    const Divider(height: 18),
+
+                                    // AMOUNT
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceEvenly,
+                                      children: [
+                                        const Text(
+                                          'Rs:',
+                                          style: TextStyle(fontSize: 15),
+                                        ),
+
+                                        Flexible(
+                                          child: Text(
+                                            amountDisplay,
+                                            maxLines: 1,
+
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.green,
+                                              fontSize: 20,
+                                            ),
+                                          ),
+                                        ),
+
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: RichText(
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            text: TextSpan(
+                                              style: const TextStyle(
+                                                fontSize: 15,
+                                              ),
+                                              children: [
+                                                TextSpan(
+                                                  text: jamaIsBank
+                                                      ? 'From '
+                                                      : 'Bank: ',
+                                                  style: const TextStyle(
+                                                    color: Colors.black87,
+                                                  ),
+                                                ),
+                                                TextSpan(
+                                                  text: jamaIsBank
+                                                      ? jama
+                                                      : naam,
+                                                  style: const TextStyle(
+                                                    color: Colors.green,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+
+                    const SizedBox(height: 15),
                     const Divider(thickness: 2),
-                    const SizedBox(height: 10),
                   ],
                 );
               }).toList(),
@@ -554,7 +724,7 @@ class _UploadOnlinesState extends State<UploadOnlines> {
             padding: const EdgeInsets.only(right: 10),
             child: InkWell(
               onTap: () => uploadToGoogleSheet(),
-              child: Icon(Icons.file_upload_outlined, size: 30),
+              child: const Icon(Icons.file_upload_outlined, size: 30),
             ),
           ),
         ],
